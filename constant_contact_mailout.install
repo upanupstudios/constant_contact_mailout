@@ -6,6 +6,96 @@
  */
 
 /**
+ * Implements hook_schema().
+ */
+function constant_contact_mailout_schema() {
+  $schema['constant_contact_mailout_signup'] = [
+    'description' => 'Signups per email and Constant Contact account. Pending rows are the queue, sent rows are the log used to count accounts within the block window.',
+    'fields' => [
+      'id' => [
+        'type' => 'serial',
+        'unsigned' => TRUE,
+        'not null' => TRUE,
+      ],
+      'email' => [
+        'description' => 'The normalized (trimmed, lowercase) email address.',
+        'type' => 'varchar',
+        'length' => 254,
+        'not null' => TRUE,
+      ],
+      'connection_id' => [
+        'description' => 'The connection (Constant Contact account) id.',
+        'type' => 'varchar',
+        'length' => 128,
+        'not null' => TRUE,
+      ],
+      'list_ids' => [
+        'description' => 'JSON encoded contact list ids within the connection.',
+        'type' => 'text',
+        'not null' => TRUE,
+      ],
+      'first_name' => [
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => FALSE,
+      ],
+      'last_name' => [
+        'type' => 'varchar',
+        'length' => 255,
+        'not null' => FALSE,
+      ],
+      'status' => [
+        'description' => 'pending, sent or failed.',
+        'type' => 'varchar',
+        'length' => 16,
+        'not null' => TRUE,
+        'default' => 'pending',
+      ],
+      'created' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+      'changed' => [
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+      'sent' => [
+        'description' => 'When the signup was accepted by Constant Contact.',
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+      'attempts' => [
+        'description' => 'Failed attempts.',
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+      'retry_after' => [
+        'description' => 'The pending row is not processed before this time.',
+        'type' => 'int',
+        'not null' => TRUE,
+        'default' => 0,
+      ],
+      'last_error' => [
+        'type' => 'text',
+        'not null' => FALSE,
+      ],
+    ],
+    'primary key' => ['id'],
+    'indexes' => [
+      'email_status' => ['email', 'status'],
+      'status_retry_after' => ['status', 'retry_after'],
+      'status_sent' => ['status', 'sent'],
+    ],
+  ];
+
+  return $schema;
+}
+
+/**
  * Remove settings and block keys left behind by earlier module versions.
  *
  * Config schema was added in 1.1.0. Existing sites still carry keys that the
@@ -204,5 +294,43 @@ function constant_contact_mailout_update_10004(&$sandbox) {
 
   return t('Stored the machine name on @count Constant Contact Subscribe block(s).', [
     '@count' => $updated_blocks,
+  ]);
+}
+
+/**
+ * Create the signup queue table.
+ */
+function constant_contact_mailout_update_10005() {
+  $schema = \Drupal::database()->schema();
+
+  if ($schema->tableExists('constant_contact_mailout_signup')) {
+    return;
+  }
+
+  // The definition is repeated rather than taken from hook_schema(), so later
+  // schema changes do not alter what this update creates.
+  $schema->createTable('constant_contact_mailout_signup', [
+    'description' => 'Signups per email and Constant Contact account. Pending rows are the queue, sent rows are the log used to count accounts within the block window.',
+    'fields' => [
+      'id' => ['type' => 'serial', 'unsigned' => TRUE, 'not null' => TRUE],
+      'email' => ['type' => 'varchar', 'length' => 254, 'not null' => TRUE],
+      'connection_id' => ['type' => 'varchar', 'length' => 128, 'not null' => TRUE],
+      'list_ids' => ['type' => 'text', 'not null' => TRUE],
+      'first_name' => ['type' => 'varchar', 'length' => 255, 'not null' => FALSE],
+      'last_name' => ['type' => 'varchar', 'length' => 255, 'not null' => FALSE],
+      'status' => ['type' => 'varchar', 'length' => 16, 'not null' => TRUE, 'default' => 'pending'],
+      'created' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+      'changed' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+      'sent' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+      'attempts' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+      'retry_after' => ['type' => 'int', 'not null' => TRUE, 'default' => 0],
+      'last_error' => ['type' => 'text', 'not null' => FALSE],
+    ],
+    'primary key' => ['id'],
+    'indexes' => [
+      'email_status' => ['email', 'status'],
+      'status_retry_after' => ['status', 'retry_after'],
+      'status_sent' => ['status', 'sent'],
+    ],
   ]);
 }

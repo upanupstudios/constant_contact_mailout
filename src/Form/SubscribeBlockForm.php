@@ -4,14 +4,19 @@ namespace Drupal\constant_contact_mailout\Form;
 
 use Drupal\block\Entity\Block;
 use Drupal\constant_contact_mailout\ApiService;
+use Drupal\constant_contact_mailout\SignupConfirmation;
+use Drupal\constant_contact_mailout\SignupScheduler;
 use Drupal\constant_contact_mailout\Utility\TextHelper;
 use Drupal\Core\Ajax\AjaxResponse;
 use Drupal\Core\Ajax\InvokeCommand;
+use Drupal\Core\Ajax\RedirectCommand;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Entity\EntityFieldManager;
+use Drupal\Core\Flood\FloodInterface;
 use Drupal\Core\Form\FormBase;
 use Drupal\Core\Form\FormStateInterface;
 use Drupal\Core\Logger\LoggerChannelInterface;
+use Drupal\Core\Url;
 use Symfony\Component\DependencyInjection\ContainerInterface;
 
 /**
@@ -55,13 +60,34 @@ class SubscribeBlockForm extends FormBase {
   protected $settings;
 
   /**
+   * The signup scheduler.
+   *
+   * @var \Drupal\constant_contact_mailout\SignupScheduler
+   */
+  protected $signupScheduler;
+
+  /**
+   * The flood service.
+   *
+   * @var \Drupal\Core\Flood\FloodInterface
+   */
+  protected $flood;
+
+  /**
+   * Default subscriptions allowed per IP address per hour.
+   */
+  const DEFAULT_FLOOD_THRESHOLD = 10;
+
+  /**
    * {@inheritdoc}
    */
-  public function __construct(ApiService $api, EntityFieldManager $entity_field_manager, ConfigFactoryInterface $config_factory, LoggerChannelInterface $logger) {
+  public function __construct(ApiService $api, EntityFieldManager $entity_field_manager, ConfigFactoryInterface $config_factory, LoggerChannelInterface $logger, SignupScheduler $signup_scheduler, FloodInterface $flood) {
     $this->api = $api;
     $this->entityFieldManager = $entity_field_manager;
     $this->configFactory = $config_factory;
     $this->logger = $logger;
+    $this->signupScheduler = $signup_scheduler;
+    $this->flood = $flood;
 
     // Get settings.
     $this->settings = $this->configFactory->get('constant_contact_mailout.settings');
@@ -76,6 +102,8 @@ class SubscribeBlockForm extends FormBase {
       $container->get('entity_field.manager'),
       $container->get('config.factory'),
       $container->get('logger.factory')->get('constant_contact_mailout'),
+      $container->get('constant_contact_mailout.signup_scheduler'),
+      $container->get('flood'),
     );
   }
 
@@ -440,58 +468,88 @@ class SubscribeBlockForm extends FormBase {
         }
 
         if (!empty($connection_contact_lists)) {
-          $results = [];
+          // Limit how often one visitor can subscribe, every submission can
+          // queue signups for any email address.
+          $flood_threshold = $this->settings->get('signup_flood_threshold');
+          $flood_threshold = ($flood_threshold === NULL || $flood_threshold === '') ? self::DEFAULT_FLOOD_THRESHOLD : (int) $flood_threshold;
 
-          foreach ($connection_contact_lists as $connection_id => $contact_list_ids) {
-            $connection = $connections[$connection_id];
+          if ($flood_threshold > 0) {
+            if (!$this->flood->isAllowed('constant_contact_mailout.subscribe', $flood_threshold, 3600)) {
+              $ajaxResponse->addCommand(
+                new InvokeCommand(NULL, 'validateSubscribeBlockFormCallback', [
+                  (string) $this->t('Too many subscription attempts. Please try again later.'),
+                ])
+              );
 
-            if (!empty($connection) && !empty($contact_list_ids)) {
-              $results[] = $this->api->subscribe($connection, $contact_list_ids, $values);
+              return $ajaxResponse;
             }
+
+            $this->flood->register('constant_contact_mailout.subscribe', 3600);
           }
 
-          // Subscribing is a single action to the visitor even when it spans
-          // several connections, so report one outcome for the whole
-          // submission rather than one message per connection. The failures
-          // are logged per connection by the API service.
-          $subscribed_lists = [];
-          $failed_lists = [];
+          // Drop selections for connections that no longer exist.
+          $connection_contact_lists = array_intersect_key($connection_contact_lists, $connections ?: []);
 
-          foreach (array_filter($results) as $result) {
-            if (!empty($result['success'])) {
-              $subscribed_lists = array_merge($subscribed_lists, $result['contact_list_names']);
-            }
-            else {
-              $failed_lists = array_merge($failed_lists, $result['contact_list_names']);
-            }
+          // Constant Contact limits how many different accounts an email can
+          // sign up to within a period. The scheduler sends what the limit
+          // allows now and queues the rest for cron. Failures are logged per
+          // connection by the API service.
+          $outcome = $this->signupScheduler->submit($values['email'], $connection_contact_lists, $values);
+
+          // Show the confirmation page when everything was subscribed or
+          // queued. Failures stay on the form so the visitor can try again.
+          if (!empty($settings['confirmation_page']) && empty($outcome['failed']) && (!empty($outcome['subscribed']) || !empty($outcome['queued']))) {
+            $confirmation = \Drupal::service('constant_contact_mailout.signup_confirmation');
+            // The form posts to the page it is on, the confirmation page links
+            // back to it.
+            $token = $confirmation->save($confirmation->build($outcome, $settings) + [
+              'back' => $this->getRequest()->getPathInfo(),
+            ]);
+            $url = Url::fromRoute('constant_contact_mailout.signup_confirmation', [], ['query' => ['id' => $token]]);
+
+            $ajaxResponse->addCommand(new RedirectCommand($url->toString()));
+
+            return $ajaxResponse;
           }
 
-          $subscribed_lists = array_unique($subscribed_lists);
-          $failed_lists = array_unique($failed_lists);
+          $arguments = [
+            '@email_address' => $values['email'],
+            '@subscribed_lists' => implode(', ', $outcome['subscribed']),
+            '@queued_lists' => implode(', ', $outcome['queued']),
+            '@failed_lists' => implode(', ', $outcome['failed']),
+            '@days' => (int) ceil($this->signupScheduler->getWindow() / 86400),
+          ];
 
-          if (empty($subscribed_message) && !empty($results)) {
+          // A queued signup will complete, so the configured message still
+          // applies, with a note on what is still to come.
+          if (empty($subscribed_message) || !empty($outcome['failed'])) {
             // The API error is not repeated to the visitor. It describes the
-            // account rather than anything they can act on, and the most
-            // common one, a temporary block after repeated signups, reads as
-            // "Email address is invalid". The API service logs the detail.
-            $arguments = [
-              '@email_address' => $values['email'],
-              '@subscribed_lists' => implode(', ', $subscribed_lists),
-              '@failed_lists' => implode(', ', $failed_lists),
-            ];
-
-            if (empty($failed_lists)) {
-              $subscribed_message = $this->t('The @email_address email is now subscribed.', $arguments);
-            }
-            elseif (empty($subscribed_lists)) {
-              // Nothing succeeded, so naming the lists adds nothing.
+            // account rather than anything they can act on. The API service
+            // logs the detail.
+            if (empty($outcome['subscribed']) && empty($outcome['queued'])) {
               $subscribed_message = $this->t('Could not subscribe @email_address. Please try again later.', $arguments);
             }
-            else {
+            elseif (!empty($outcome['failed']) && !empty($outcome['subscribed'])) {
               $subscribed_message = $this->t('The @email_address email was only subscribed to @subscribed_lists. Could not subscribe to @failed_lists. Please try again later.', $arguments);
             }
+            elseif (!empty($outcome['failed'])) {
+              $subscribed_message = $this->t('Could not subscribe @email_address to @failed_lists. Please try again later.', $arguments);
+            }
+            elseif (empty($outcome['subscribed'])) {
+              $subscribed_message = $this->t('Thank you. Your subscription for @email_address has been received.', $arguments);
+            }
+            else {
+              $subscribed_message = $this->t('The @email_address email is now subscribed to @subscribed_lists.', $arguments);
+            }
+          }
 
-            $subscribed_message = trim((string) $subscribed_message);
+          $subscribed_message = trim((string) $subscribed_message);
+
+          // The Subscribed Message can name the lists, see the block settings.
+          $subscribed_message = str_replace(SignupConfirmation::LISTS_PLACEHOLDER, implode(', ', $outcome['subscribed']), $subscribed_message);
+
+          if (!empty($outcome['queued'])) {
+            $subscribed_message .= ' ' . $this->t('Your subscription to @queued_lists will be completed within @days days.', $arguments);
           }
 
           $ajaxResponse->addCommand(

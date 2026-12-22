@@ -137,6 +137,9 @@ function constant_contact_mailout_cron($forceRefresh = FALSE) {
       $api->refreshAccessToken($connection, $forceRefresh);
     }
   }
+
+  // Send queued signups whose accounts have a free slot again.
+  \Drupal::service('constant_contact_mailout.signup_scheduler')->processQueue();
 }
 
 /**

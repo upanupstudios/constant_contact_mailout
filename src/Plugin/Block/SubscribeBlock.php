@@ -125,6 +125,7 @@ class SubscribeBlock extends BlockBase implements ContainerFactoryPluginInterfac
       'group_contact_lists_order' => NULL,
       'subscribed_message' => NULL,
       'unsubscribed_message' => NULL,
+      'confirmation_page' => FALSE,
     ];
   }
 
@@ -308,9 +309,17 @@ class SubscribeBlock extends BlockBase implements ContainerFactoryPluginInterfac
         ];
       }
 
+      $form['constant_contact']['confirmation_page'] = [
+        '#type' => 'checkbox',
+        '#title' => $this->t('Show a confirmation page after subscribing'),
+        '#description' => $this->t('Visitors go to /subscribe/thank-you, which shows the Subscribed Message below. When a contact list could not be subscribed, the error is shown on the form instead.'),
+        '#default_value' => !empty($this->configuration['confirmation_page']),
+      ];
+
       $form['constant_contact']['subscribed_message'] = [
         '#type' => 'text_format',
         '#title' => $this->t('Subscribed Message'),
+        '#description' => $this->t('With the confirmation page, this is the message on the page. A heading at the start becomes the page title, otherwise it is "Thanks for subscribing!". [lists] is replaced with the contact lists that start right away, e.g. "Your [lists] emails start right away." A sentence about lists that start later is added when some were queued because of the account limit.'),
         '#default_value' => $this->configuration['subscribed_message'],
       ];
 
@@ -362,6 +371,8 @@ class SubscribeBlock extends BlockBase implements ContainerFactoryPluginInterfac
 
     $this->configuration['subscribed_message'] = $constant_contact_values['subscribed_message']['value'];
     $this->configuration['unsubscribed_message'] = $constant_contact_values['unsubscribed_message']['value'];
+
+    $this->configuration['confirmation_page'] = !empty($constant_contact_values['confirmation_page']);
   }
 
   /**

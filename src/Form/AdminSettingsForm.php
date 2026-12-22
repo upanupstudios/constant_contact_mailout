@@ -2,6 +2,7 @@
 
 namespace Drupal\constant_contact_mailout\Form;
 
+use Drupal\constant_contact_mailout\SignupScheduler;
 use Drupal\Core\Config\ConfigFactoryInterface;
 use Drupal\Core\Config\TypedConfigManagerInterface;
 use Drupal\Core\Form\ConfigFormBase;
@@ -124,6 +125,57 @@ class AdminSettingsForm extends ConfigFormBase {
       '#default_value' => !empty($default_base_url) ? $default_base_url : NULL,
     ];
 
+    $form['signup'] = [
+      '#type' => 'details',
+      '#title' => $this->t('Signup limits'),
+      '#description' => $this->t('Constant Contact blocks an email address that signs up to too many different Constant Contact accounts in a short period, reporting it as "Email address is invalid". Signups beyond the limit are queued and sent by cron once the window has passed.'),
+      '#open' => TRUE,
+    ];
+
+    $form['signup']['signup_account_limit'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Accounts per email'),
+      '#description' => $this->t('The number of different Constant Contact accounts (connections) an email is subscribed to within the window, regardless of how many contact lists. Enter 0 for no limit, a block reported by Constant Contact is still queued.'),
+      '#min' => 0,
+      '#required' => TRUE,
+      '#default_value' => $this->settings->get('signup_account_limit') ?? SignupScheduler::DEFAULT_ACCOUNT_LIMIT,
+    ];
+
+    $form['signup']['signup_window_hours'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Window (hours)'),
+      '#description' => $this->t('How long Constant Contact blocks further accounts for, plus a margin. Constant Contact blocks for 72 hours.'),
+      '#min' => 1,
+      '#required' => TRUE,
+      '#default_value' => $this->settings->get('signup_window_hours') ?? SignupScheduler::DEFAULT_WINDOW_HOURS,
+    ];
+
+    $form['signup']['signup_max_attempts'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Attempts'),
+      '#description' => $this->t('Failed attempts before a queued signup is given up on. A signup Constant Contact blocks is retried after the window, any other failure after an hour.'),
+      '#min' => 1,
+      '#required' => TRUE,
+      '#default_value' => $this->settings->get('signup_max_attempts') ?? SignupScheduler::DEFAULT_MAX_ATTEMPTS,
+    ];
+
+    $form['signup']['signup_cron_batch_size'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Emails per cron run'),
+      '#min' => 1,
+      '#required' => TRUE,
+      '#default_value' => $this->settings->get('signup_cron_batch_size') ?? SignupScheduler::DEFAULT_CRON_BATCH_SIZE,
+    ];
+
+    $form['signup']['signup_flood_threshold'] = [
+      '#type' => 'number',
+      '#title' => $this->t('Subscriptions per visitor per hour'),
+      '#description' => $this->t('Limits subscriptions from one IP address. Enter 0 for no limit.'),
+      '#min' => 0,
+      '#required' => TRUE,
+      '#default_value' => $this->settings->get('signup_flood_threshold') ?? SubscribeBlockForm::DEFAULT_FLOOD_THRESHOLD,
+    ];
+
     $form['debug'] = [
       '#type' => 'details',
       '#title' => $this->t('Debug'),
@@ -172,6 +224,11 @@ class AdminSettingsForm extends ConfigFormBase {
       ->set('debug_render_template', $form_state->getValue('debug_render_template'))
       ->set('debug_sendto_contact_list', $form_state->getValue('debug_sendto_contact_list'))
       ->set('default_base_url', $form_state->getValue('default_base_url'))
+      ->set('signup_account_limit', (int) $form_state->getValue('signup_account_limit'))
+      ->set('signup_window_hours', (int) $form_state->getValue('signup_window_hours'))
+      ->set('signup_max_attempts', (int) $form_state->getValue('signup_max_attempts'))
+      ->set('signup_cron_batch_size', (int) $form_state->getValue('signup_cron_batch_size'))
+      ->set('signup_flood_threshold', (int) $form_state->getValue('signup_flood_threshold'))
       ->save();
 
     return parent::submitForm($form, $form_state);

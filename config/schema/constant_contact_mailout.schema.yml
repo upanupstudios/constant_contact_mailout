@@ -11,6 +11,21 @@ constant_contact_mailout.settings:
     debug_sendto_contact_list:
       type: string
       label: 'Send all mailings to this contact list'
+    signup_account_limit:
+      type: integer
+      label: 'Constant Contact accounts per email within the window, 0 for no limit'
+    signup_window_hours:
+      type: integer
+      label: 'Signup limit window in hours'
+    signup_max_attempts:
+      type: integer
+      label: 'Failed attempts before a queued signup is given up on'
+    signup_cron_batch_size:
+      type: integer
+      label: 'Emails processed per cron run'
+    signup_flood_threshold:
+      type: integer
+      label: 'Subscriptions per IP address per hour, 0 for no limit'
     connections:
       type: sequence
       label: 'Connections'
@@ -206,3 +221,6 @@ block.settings.constant_contact_mailout_subscribe_block:
     machine_name:
       type: string
       label: 'Machine name of the block'
+    confirmation_page:
+      type: boolean
+      label: 'Show a confirmation page after subscribing'

@@ -15,3 +15,9 @@ constant_contact_mailout.settings:
   route_name: constant_contact_mailout.settings
   description: 'Configure settings.'
   parent: constant_contact_mailout.admin_index
+
+constant_contact_mailout.signup_queue:
+  title: 'Signup queue'
+  route_name: constant_contact_mailout.signup_queue
+  description: 'Signups queued because of the Constant Contact account limit.'
+  parent: constant_contact_mailout.admin_index

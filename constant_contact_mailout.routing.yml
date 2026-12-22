@@ -68,3 +68,23 @@ constant_contact_mailout.settings:
     _permission: 'administer constant_contact_mailout'
   options:
     _admin_route: TRUE
+
+constant_contact_mailout.signup_queue:
+  path: '/admin/config/constant_contact_mailout/signup-queue'
+  defaults:
+    _form: '\Drupal\constant_contact_mailout\Form\AdminSignupQueueForm'
+    _title: 'Signup queue'
+  requirements:
+    _permission: 'administer constant_contact_mailout'
+  options:
+    _admin_route: TRUE
+
+constant_contact_mailout.signup_confirmation:
+  path: '/subscribe/thank-you'
+  defaults:
+    _controller: '\Drupal\constant_contact_mailout\Controller\SignupConfirmationController::page'
+    _title_callback: '\Drupal\constant_contact_mailout\Controller\SignupConfirmationController::title'
+  requirements:
+    _access: 'TRUE'
+  options:
+    no_cache: TRUE

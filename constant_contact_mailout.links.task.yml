@@ -7,3 +7,8 @@ constant_contact_mailout.settings:
   title: 'Settings'
   route_name: constant_contact_mailout.settings
   base_route: constant_contact_mailout.admin_index
+
+constant_contact_mailout.signup_queue:
+  title: 'Signup queue'
+  route_name: constant_contact_mailout.signup_queue
+  base_route: constant_contact_mailout.admin_index

@@ -375,6 +375,35 @@ class ApiService implements ContainerInjectionInterface {
   }
 
   /**
+   * Checks if a signup was rejected because Constant Contact blocks the email.
+   *
+   * Constant Contact blocks an email address that signs up to several
+   * Constant Contact accounts in a short period. The signup is rejected with a
+   * generic validation error that reads "Email address is invalid", the same
+   * as a malformed address. The form validates the address format before
+   * subscribing, so this response is treated as the block.
+   *
+   * @param mixed $response
+   *   The decoded API response.
+   *
+   * @return bool
+   *   TRUE if the response is the block.
+   */
+  public function isBlockedResponse($response) {
+    if (!in_array('contacts.api.validation.error', $this->processErrorKeys($response))) {
+      return FALSE;
+    }
+
+    foreach ($this->processErrorResponse($response) as $error) {
+      if (preg_match('/email.*address.*invalid/i', (string) $error)) {
+        return TRUE;
+      }
+    }
+
+    return FALSE;
+  }
+
+  /**
    * Gets the contact list names for a connection's contact list ids.
    *
    * @param array $connection
@@ -386,7 +415,7 @@ class ApiService implements ContainerInjectionInterface {
    *   The contact list names, keyed by contact list id. Falls back to the id
    *   when the list is not in the connection's cached lists.
    */
-  protected function getContactListNames($connection, array $contact_list_ids) {
+  public function getContactListNames($connection, array $contact_list_ids) {
     $contact_list_ids = array_values($contact_list_ids);
     $names = array_combine($contact_list_ids, $contact_list_ids);
 
@@ -416,6 +445,8 @@ class ApiService implements ContainerInjectionInterface {
    *   - success: TRUE when the contact was subscribed.
    *   - contact_list_names: the names of the contact lists attempted.
    *   - errors: the API error messages, empty when successful.
+   *   - blocked: TRUE when Constant Contact is blocking the email for signing
+   *     up to too many accounts, see isBlockedResponse().
    *   The caller composes the visitor facing message, a single submission can
    *   span several connections and should not report each one separately.
    */
@@ -476,6 +507,7 @@ class ApiService implements ContainerInjectionInterface {
       'success' => $success,
       'contact_list_names' => array_values($contact_list_names),
       'errors' => $errors,
+      'blocked' => !$success && $this->isBlockedResponse($contact_response),
     ];
   }
 

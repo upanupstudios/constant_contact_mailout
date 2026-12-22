@@ -208,3 +208,25 @@ Pass `-c` an absolute path: Drupal's bootstrap changes into `web/` first.
 [server-flow]: https://developer.constantcontact.com/api_guide/server_flow.html
 [apps-create]: https://developer.constantcontact.com/api_guide/apps_create.html
 [installing-modules]: https://www.drupal.org/docs/extending-drupal/installing-modules
+
+
+SIGNUP ACCOUNT LIMIT
+
+Constant Contact blocks an email address that signs up to too many different
+Constant Contact accounts in a short period (observed: 4 accounts, 72 hours).
+The signup is rejected as "Email address is invalid"
+(error key contacts.api.validation.error).
+
+SignupScheduler (constant_contact_mailout.signup_scheduler) stores every
+signup per email and connection in the constant_contact_mailout_signup table.
+Signups are sent immediately while the email has used fewer accounts than the
+limit within the window, or when the account was already used within it.
+The rest stay pending and hook_cron() sends them once a slot frees up.
+A block reported by Constant Contact is queued for a full window.
+
+Settings: Admin > Config > Constant Contact Mailout > Settings,
+"Signup limits". Queue: the "Signup queue" tab.
+
+The subscribe block can send visitors to a confirmation page,
+/subscribe/thank-you, see "Show a confirmation page after subscribing" in the
+block settings.
