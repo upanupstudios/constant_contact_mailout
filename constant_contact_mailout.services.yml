@@ -7,6 +7,10 @@ services:
     class: Drupal\constant_contact_mailout\SignupScheduler
     arguments: ['@database', '@constant_contact_mailout.api', '@config.factory', '@datetime.time', '@lock', '@logger.factory']
 
+  constant_contact_mailout.consent_log:
+    class: Drupal\constant_contact_mailout\ConsentLog
+    arguments: ['@database', '@datetime.time', '@config.factory', '@logger.factory']
+
   constant_contact_mailout.signup_confirmation:
     class: Drupal\constant_contact_mailout\SignupConfirmation
     arguments: ['@keyvalue.expirable']

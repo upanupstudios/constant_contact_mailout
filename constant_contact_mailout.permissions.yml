@@ -1,3 +1,8 @@
 administer constant_contact_mailout:
   title: 'Administer Constant Contact Mailout'
   description: 'Administer Constant Contact Mailout settings'
+
+view constant_contact_mailout consent records:
+  title: 'View subscription consent records'
+  description: 'See and download the email addresses that subscribed, the lists they opted into and when.'
+  restrict access: true

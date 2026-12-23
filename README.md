@@ -160,6 +160,27 @@ later; the error returned by Constant Contact is not shown to them.
 Per-connection failures are written to the log with the connection and contact
 list names, along with the error.
 
+### Subscription consent records
+
+Constant Contact only knows which lists a contact is on now. The module keeps
+its own record of every subscribe form submission in the
+`constant_contact_mailout_consent` table: the email address entered, the
+contact lists selected (ids, and names as they were at the time), the date and
+time, the block and page it was submitted from, and the outcome. The record is
+written before anything is sent to Constant Contact, and only its outcome is
+filled in afterwards. Nothing deletes these records.
+
+They are listed under **Reports > Subscription consent records**
+(`/admin/reports/constant-contact-consent`), with a search by email address
+and a CSV download. Both need the **View subscription consent records**
+permission, which is restricted: grant it only to roles that may see
+subscribers' email addresses.
+
+The record starts when this version is installed. Earlier subscribers, and
+contacts added in Constant Contact directly, are not in it. A signup held in
+the queue stays marked as queued in its record; the Signup queue shows what
+happened to it. Unsubscribing happens in Constant Contact and is not recorded.
+
 
 ## Troubleshooting
 

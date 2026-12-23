@@ -4,6 +4,7 @@ namespace Drupal\constant_contact_mailout\Form;
 
 use Drupal\block\Entity\Block;
 use Drupal\constant_contact_mailout\ApiService;
+use Drupal\constant_contact_mailout\ConsentLog;
 use Drupal\constant_contact_mailout\SignupConfirmation;
 use Drupal\constant_contact_mailout\SignupScheduler;
 use Drupal\constant_contact_mailout\Utility\TextHelper;
@@ -74,6 +75,13 @@ class SubscribeBlockForm extends FormBase {
   protected $flood;
 
   /**
+   * The subscription consent record.
+   *
+   * @var \Drupal\constant_contact_mailout\ConsentLog
+   */
+  protected $consentLog;
+
+  /**
    * Default subscriptions allowed per IP address per hour.
    */
   const DEFAULT_FLOOD_THRESHOLD = 10;
@@ -81,7 +89,8 @@ class SubscribeBlockForm extends FormBase {
   /**
    * {@inheritdoc}
    */
-  public function __construct(ApiService $api, EntityFieldManager $entity_field_manager, ConfigFactoryInterface $config_factory, LoggerChannelInterface $logger, SignupScheduler $signup_scheduler, FloodInterface $flood) {
+  public function __construct(ApiService $api, EntityFieldManager $entity_field_manager, ConfigFactoryInterface $config_factory, LoggerChannelInterface $logger, SignupScheduler $signup_scheduler, FloodInterface $flood, ConsentLog $consent_log) {
+    $this->consentLog = $consent_log;
     $this->api = $api;
     $this->entityFieldManager = $entity_field_manager;
     $this->configFactory = $config_factory;
@@ -104,6 +113,7 @@ class SubscribeBlockForm extends FormBase {
       $container->get('logger.factory')->get('constant_contact_mailout'),
       $container->get('constant_contact_mailout.signup_scheduler'),
       $container->get('flood'),
+      $container->get('constant_contact_mailout.consent_log'),
     );
   }
 
@@ -359,6 +369,8 @@ class SubscribeBlockForm extends FormBase {
         $show_contact_lists = !empty($settings['show_contact_lists']);
         $contact_list_ids = [];
         $connection_contact_lists = [];
+        // Names of lists the stored connections may not know yet.
+        $consent_list_names = [];
 
         if ($values['subscription'] == 'dynamic') {
           $entity = \Drupal::routeMatch()->getParameter('node');
@@ -412,6 +424,7 @@ class SubscribeBlockForm extends FormBase {
 
                 if (!empty($contact_list_response) && !empty($contact_list_response['list_id'])) {
                   $contact_list_id = $connection['id'] . ':' . $contact_list_response['list_id'];
+                  $consent_list_names[$contact_list_id] = $contact_list_response['name'] ?? $title;
 
                   // Save the contact list id to node.
                   $entity->set($field_name, ['contact_list_id' => $contact_list_id])->save();
@@ -436,6 +449,7 @@ class SubscribeBlockForm extends FormBase {
               }
               else {
                 $contact_list_id = $connection['id'] . ':' . $contact_list['list_id'];
+                $consent_list_names[$contact_list_id] = $contact_list['name'] ?? $title;
 
                 // Save the contact list id to node.
                 $entity->set($field_name, ['contact_list_id' => $contact_list_id])->save();
@@ -487,6 +501,22 @@ class SubscribeBlockForm extends FormBase {
             $this->flood->register('constant_contact_mailout.subscribe', 3600);
           }
 
+          // Keep the site's own record of what was opted into, written before
+          // anything is sent so it exists whatever Constant Contact answers.
+          $consent_list_ids = [];
+
+          foreach ($connection_contact_lists as $connection_id => $list_ids) {
+            foreach ($list_ids as $list_id) {
+              $consent_list_ids[] = $connection_id . ':' . $list_id;
+            }
+          }
+
+          $consent_id = $this->consentLog->record($values['email'] ?? '', $consent_list_ids, [
+            'block_id' => $machine_name,
+            'block_label' => $settings['label'] ?? '',
+            'path' => $this->getRequest()->getPathInfo(),
+          ], $consent_list_names);
+
           // Drop selections for connections that no longer exist.
           $connection_contact_lists = array_intersect_key($connection_contact_lists, $connections ?: []);
 
@@ -495,6 +525,7 @@ class SubscribeBlockForm extends FormBase {
           // allows now and queues the rest for cron. Failures are logged per
           // connection by the API service.
           $outcome = $this->signupScheduler->submit($values['email'], $connection_contact_lists, $values);
+          $this->consentLog->setResult($consent_id, $outcome);
 
           // Show the confirmation page when everything was subscribed or
           // queued. Failures stay on the form so the visitor can try again.

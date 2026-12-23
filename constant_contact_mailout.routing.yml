@@ -88,3 +88,25 @@ constant_contact_mailout.signup_confirmation:
     _access: 'TRUE'
   options:
     no_cache: TRUE
+
+constant_contact_mailout.consent_records:
+  path: '/admin/reports/constant-contact-consent'
+  defaults:
+    _form: '\Drupal\constant_contact_mailout\Form\ConsentRecordsForm'
+    _title: 'Subscription consent records'
+  requirements:
+    _permission: 'view constant_contact_mailout consent records'
+  options:
+    _admin_route: TRUE
+    no_cache: TRUE
+
+constant_contact_mailout.consent_records_export:
+  path: '/admin/reports/constant-contact-consent/export'
+  defaults:
+    _controller: '\Drupal\constant_contact_mailout\Form\ConsentRecordsForm::export'
+    _title: 'Subscription consent records'
+  requirements:
+    _permission: 'view constant_contact_mailout consent records'
+  options:
+    _admin_route: TRUE
+    no_cache: TRUE

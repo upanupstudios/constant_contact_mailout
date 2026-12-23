@@ -21,3 +21,9 @@ constant_contact_mailout.signup_queue:
   route_name: constant_contact_mailout.signup_queue
   description: 'Signups queued because of the Constant Contact account limit.'
   parent: constant_contact_mailout.admin_index
+
+constant_contact_mailout.consent_records:
+  title: 'Subscription consent records'
+  route_name: constant_contact_mailout.consent_records
+  description: 'Email addresses that subscribed, the lists they opted into and when.'
+  parent: system.admin_reports

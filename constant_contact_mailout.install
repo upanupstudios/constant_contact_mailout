@@ -5,6 +5,8 @@
  * Install, update and uninstall functions for Constant Contact Mailout.
  */
 
+use Drupal\constant_contact_mailout\ConsentLog;
+
 /**
  * Implements hook_schema().
  */
@@ -91,6 +93,8 @@ function constant_contact_mailout_schema() {
       'status_sent' => ['status', 'sent'],
     ],
   ];
+
+  $schema[ConsentLog::TABLE] = ConsentLog::schemaDefinition();
 
   return $schema;
 }
@@ -333,4 +337,23 @@ function constant_contact_mailout_update_10005() {
       'status_sent' => ['status', 'sent'],
     ],
   ]);
+}
+
+/**
+ * Create the subscription consent record table.
+ */
+function constant_contact_mailout_update_10006() {
+  $schema = \Drupal::database()->schema();
+
+  // A site that carried the consent record as a local change already has it.
+  if ($schema->tableExists(ConsentLog::TABLE)) {
+    return t('The subscription consent record table already exists.');
+  }
+
+  // Taken from the class rather than repeated here: ConsentLog creates the
+  // table from the same definition when it is missing, so a copy could only
+  // drift from it.
+  $schema->createTable(ConsentLog::TABLE, ConsentLog::schemaDefinition());
+
+  return t('Created the subscription consent record table.');
 }
